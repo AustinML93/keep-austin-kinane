@@ -125,6 +125,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   outline: 2px solid var(--hot); outline-offset: 2px; border-radius: 6px;
 }
 
+.reach {
+  border: 1.5px solid var(--hot); border-radius: 14px; background: var(--card);
+  padding: .85rem 1.05rem; margin-bottom: 1rem; line-height: 1.5;
+}
+.reach p { margin: 0; }
+.reach p + p { margin-top: .6rem; }
+
 /* ── Setup strip ─────────────────────────────────────────────────────────── */
 .setup { margin-bottom: 1rem; }
 .cta {

@@ -13,7 +13,7 @@ import json
 import os
 import secrets
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -543,6 +543,46 @@ def drop_subscription(con, endpoint: str) -> None:
     """410/404 from the push service means the browser threw the sub away."""
     con.execute("DELETE FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
     con.commit()
+
+
+# Accepted-but-never-shown on this many separate days, with nothing shown in
+# between, means the phone isn't getting them. One bad day is a dead battery.
+SILENT_DAYS = 3
+
+
+def unreachable(con) -> list[dict]:
+    """
+    Users whose phone used to show alerts and no longer does.
+
+        gone    no push subscription left (the browser expired or revoked it)
+        silent  the push service keeps accepting, the device never confirms
+
+    Only people with at least one 'shown' receipt count. Someone who never
+    finished setup hasn't LOST anything, and the app already prompts them.
+    Silence only counts for a week, so an old bad patch can't accuse forever.
+    """
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+    out = []
+    for u in users(con):
+        shown = con.execute(
+            """SELECT MAX(at) FROM push_receipts
+               WHERE user_id=? AND stage IN ('shown','shown_fallback')""",
+            (u["id"],)).fetchone()[0]
+        if not shown:
+            continue
+        subs = subscriptions_for(con, u["id"])
+        if not subs:
+            out.append({"id": u["id"], "name": u["name"], "reason": "gone"})
+            continue
+        # A fresh subscription starts with a clean slate.
+        since = max(shown, week_ago, *(s["created_at"] for s in subs))
+        days = con.execute(
+            """SELECT COUNT(DISTINCT substr(sent_at,1,10)) FROM nags
+               WHERE user_id=? AND ok=1 AND sent_at > ?""",
+            (u["id"], since)).fetchone()[0]
+        if days >= SILENT_DAYS:
+            out.append({"id": u["id"], "name": u["name"], "reason": "silent"})
+    return out
 
 
 def set_state(con, user_id: str, event_id: str, state: str) -> None:

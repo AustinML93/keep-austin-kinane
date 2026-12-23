@@ -105,6 +105,64 @@ def _copy_for(con, ev, user, level: int) -> tuple[str, str]:
         austin_status=ev["austin_status"], day=max(level - 2, 1), seed=ev["id"])
 
 
+# Say it once, then not again for a while. The other person has to go talk to a
+# human about their phone; that takes longer than fifteen minutes.
+REACH_REPEAT = timedelta(days=3)
+
+
+def warn_unreachable(con, now: datetime, dry_run: bool = False) -> list[dict]:
+    """
+    If one of them stops getting alerts, tell the other one.
+
+    The person who went dark is by definition the one we can't tell. Rob's
+    subscription expired mid-ladder on 2026-12-21 and nothing said so.
+
+    We only learn a subscription is dead by pushing to it, so in a quiet month
+    this fires alongside the next real alert, not before it.
+    """
+    dark = {d["id"]: d for d in db.unreachable(con)}
+    people = db.users(con)
+    if not dry_run:
+        # Recovered: forget it, so a later loss is news again.
+        for u in people:
+            if u["id"] not in dark and db.get_setting(con, f"dark_since:{u['id']}"):
+                db.set_setting(con, f"dark_since:{u['id']}", "")
+    if not 9 <= now.astimezone(LOCAL).hour < 21:
+        return []    # not worth waking anyone for
+
+    out = []
+    for d in dark.values():
+        since = db.get_setting(con, f"dark_since:{d['id']}")
+        if not since:
+            since = db.now()
+            if not dry_run:
+                db.set_setting(con, f"dark_since:{d['id']}", since)
+        event_id = f"reach:{d['id']}"
+        for user in people:
+            if user["id"] == d["id"] or not db.subscriptions_for(con, user["id"]):
+                continue
+            # Only a push that was accepted counts; a failed one tries again.
+            last = con.execute(
+                """SELECT MAX(sent_at) FROM nags
+                   WHERE user_id=? AND event_id=? AND ok=1 AND sent_at >= ?""",
+                (user["id"], event_id, since)).fetchone()[0]
+            if last and now - _parse_iso(last) < REACH_REPEAT:
+                continue
+            title, body = voice.unreachable(d["name"], d["reason"])
+            record = {"user": user["id"], "event": event_id, "level": 0,
+                      "tier": 0, "title": title, "body": body}
+            if dry_run:
+                out.append({**record, "sent": 0, "failed": 0, "dry_run": True})
+                continue
+            payload = push.build_payload(
+                title=title, body=body, event_id=event_id, tier=0,
+                ticket_url=None, token=user["token"])
+            sent, failed, errors = push.send_to_user(con, user["id"], payload)
+            db.record_nag(con, user["id"], event_id, 0, ok=sent > 0)
+            out.append({**record, "sent": sent, "failed": failed, "errors": errors})
+    return out
+
+
 def run_nags(con, now: datetime | None = None, dry_run: bool = False) -> list[dict]:
     now = now or datetime.now(LOCAL)
     # Reconcile what was accepted against what a device actually showed, before
@@ -154,4 +212,6 @@ def run_nags(con, now: datetime | None = None, dry_run: bool = False) -> list[di
         db.record_nag(con, p.user_id, p.event_id, p.level, ok=sent > 0)
         out.append({**record, "sent": sent, "failed": failed, "errors": errors})
 
+    # Last, so a subscription that died during this very tick is caught now.
+    out += warn_unreachable(con, now, dry_run=dry_run)
     return out

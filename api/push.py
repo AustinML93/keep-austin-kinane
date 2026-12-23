@@ -26,6 +26,11 @@ from . import db
 
 VAPID_PRIVATE = "vapid_private_pem"
 VAPID_PUBLIC = "vapid_public_b64"
+# How long the push service holds an alert for a phone that's asleep or offline.
+# ⚠️ pywebpush defaults to 0: deliver this instant or DISCARD, and still report
+# success. Six hours matches the retry horizon in alerts.py.
+PUSH_TTL_S = 6 * 3600
+
 VAPID_SUBJECT = "mailto:mikelarsen1971@gmail.com"
 
 
@@ -176,6 +181,8 @@ def send_to_user(con, user_id: str, payload: dict) -> tuple[int, int, list[str]]
                 vapid_private_key=priv,
                 vapid_claims={"sub": VAPID_SUBJECT},
                 timeout=15,
+                ttl=PUSH_TTL_S,
+                headers={"Urgency": "high"},   # wake a dozing phone
             )
             sent += 1
             db.mark_subscription_ok(con, s["endpoint"])

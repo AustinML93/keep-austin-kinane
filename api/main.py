@@ -461,6 +461,7 @@ def health():
     try:
         sources = db.source_health(con)
         subs = {u["id"]: len(db.subscriptions_for(con, u["id"])) for u in db.users(con)}
+        dark = db.unreachable(con)
     finally:
         con.close()
 
@@ -495,6 +496,9 @@ def health():
             len(watchers), blind_names, config_lost,
             seed=datetime.now().date().isoformat()),
         "subscriptions": subs,
+        "unreachable": [
+            {"id": d["id"], "note": voice.unreachable(d["name"], d["reason"])[1],
+             "note_self": voice.UNREACHABLE_SELF[d["reason"]]} for d in dark],
         "last_poll": _last_poll,
         "last_nag": _last_nag,
         "last_backup": _last_backup,

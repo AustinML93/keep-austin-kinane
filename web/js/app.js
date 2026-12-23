@@ -396,6 +396,17 @@ function renderHealth(h) {
     </div>`).join("");
 }
 
+function renderReach(h, me) {
+  const box = $("#reach");
+  const dark = h.unreachable || [];
+  box.replaceChildren(...dark.map((d) => {
+    const p = document.createElement("p");
+    p.textContent = d.id === me ? d.note_self : d.note;
+    return p;
+  }));
+  box.classList.toggle("hidden", !dark.length);
+}
+
 function load() {
   const headers = authed() ? { Authorization: `Bearer ${token()}` } : {};
   Promise.all([
@@ -416,6 +427,7 @@ function load() {
       }
       try {
         renderHealth(health);
+        renderReach(health, shows.me);
       } catch (e) {
         console.error("[kak] renderHealth failed:", e);
         $("#status").textContent = `Display error: ${e.message}`;

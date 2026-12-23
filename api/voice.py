@@ -273,6 +273,22 @@ UI = {
     "watching_summary": "What's being watched",
 }
 
+# One of them has stopped getting alerts. Said to the OTHER one, plainly: this
+# is the one message where a joke could cost somebody a show.
+UNREACHABLE = {
+    "gone": "{name}'s phone stopped taking my calls, so {name} won't hear about the "
+            "next show. Only fix: {name} opens the app and turns notifications back on.",
+    "silent": "I keep sending {name} alerts and that phone never shows them. Ask {name} "
+              "to open the app and check that notifications are allowed.",
+}
+
+UNREACHABLE_SELF = {
+    "gone": "Your phone dropped its notifications, so I can't reach you. Turn them "
+            "back on or you'll hear about the next show from a stranger.",
+    "silent": "I keep sending you alerts and your phone never shows them. Check that "
+              "Chrome is allowed to notify you.",
+}
+
 # Text the push notification carries with it, so the service worker holds no
 # voice of its own beyond a bare fallback.
 ACK = {
@@ -325,6 +341,11 @@ def nag(level: int, tier: int, *, venue: str, when: str, city: str = "",
         "austin_note": AUSTIN_NOTE.get(austin_status or "", ""),
     }
     return title.format(**fields), " ".join(body.format(**fields).split())
+
+
+def unreachable(name: str, reason: str) -> tuple[str, str]:
+    """(title, body) telling one user that the other has gone dark."""
+    return f"{name} can't hear me", UNREACHABLE[reason].format(name=name)
 
 
 def status_line(n_sources: int, blind: list[str], config_lost: bool = False,

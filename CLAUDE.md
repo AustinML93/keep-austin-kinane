@@ -81,7 +81,7 @@ python3 -m api.cli vapid                      # push public key (generated once,
 python3 -m api.cli simulate                   # fake a tier-1 Austin show...
 python3 -m api.cli nags --dry-run             # ...and watch the ladder without sending
 python3 -m api.cli unsimulate
-python3 -m unittest discover -s tests -t .   # 175 tests, no network (a few skip without fastapi/pywebpush)
+python3 -m unittest discover -s tests -t .   # 189 tests, no network (a few skip without fastapi/pywebpush)
 python3 recon/probe_sources.py               # re-probe source viability
 ```
 
@@ -268,6 +268,17 @@ tier 1/2 nag unconfirmed after 15 minutes, marked `channel='push-retry'` so it
 cannot loop. Nothing under 15 minutes (a phone in a tunnel is normal), nothing
 over 6 hours, nothing once the user has decided.
 
+⚠️ **Every push needs a TTL.** `pywebpush` defaults to `ttl=0`: deliver this instant or
+discard, and still report success. A sleeping phone just loses it. Probably why Mike's phone
+confirmed nothing 2026-12-16 to 12-22 while every send said ok. Now 6h plus
+`Urgency: high` (`push.PUSH_TTL_S`).
+
+**When one phone goes dark, the other is told** (`alerts.warn_unreachable`, push plus an
+in-app banner; repeats every 3 days, 9am to 9pm only). Dark = subscription gone, or pushes
+accepted on 3 separate days with none shown (`db.unreachable`). Only counts someone who has
+had a `shown` receipt before. Limit: a dead subscription is only discovered by pushing to
+it, so in a quiet month the warning arrives alongside the next real alert, not before it.
+
 ⚠️ **A deploy can eat an in-flight push.** Observed: one vanished entirely while
 the worker was being swapped. The retry above is the mitigation; the underlying
 race is unfixed.
@@ -329,7 +340,7 @@ Separate fetch errors from render errors. Return error text, never just counts.*
 
 - **Rob's push subscription expired 2026-12-21** (HTTP 410, row dropped). Delivery to his
   phone is otherwise proven: `shown` receipts on 2026-12-16, 12-19 and 12-21. He has to open
-  the app and re-enable notifications; nothing in the app tells anyone when this happens.
+  the app and re-enable notifications.
 - **Bit trim points** — optional start/end offsets on a bit, set where renaming lives, so
   the long middle of the pool (8–20 min) can play just the good part. YouTube embeds take
   `?start=`/`&end=` in seconds, so this is player-side only. Deliberately parked

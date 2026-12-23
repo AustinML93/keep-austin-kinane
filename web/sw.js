@@ -18,15 +18,15 @@
  *    See CLAUDE.md — Cloudflare's 4h edge cache will otherwise serve the old one.
  */
 
-const CACHE = "kak-v19";
+const CACHE = "kak-v20";
 const SHELL = [
   "/",
   "/index.html",
-  "/css/styles.css?v=19",
-  "/js/app.js?v=19",
-  "/manifest.webmanifest?v=19",
-  "/icons/icon-192.png?v=19",
-  "/fonts/anton-latin.woff2?v=19",
+  "/css/styles.css?v=20",
+  "/js/app.js?v=20",
+  "/manifest.webmanifest?v=20",
+  "/icons/icon-192.png?v=20",
+  "/fonts/anton-latin.woff2?v=20",
 ];
 
 self.addEventListener("install", (e) => {
