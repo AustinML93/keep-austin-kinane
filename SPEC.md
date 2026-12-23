@@ -547,7 +547,8 @@ fixed in one pass. 169 tests.
 
 **Immediate, and the only one that matters:**
 
-0. **Get Rob set up.** His magic link is in the DB (`cli health` doesn't print
+0. ✅ **Done 2026-12-16** (first `shown` receipt from Rob's phone). Current state is in the
+   handoff at the top of `CLAUDE.md`. Original note: **Get Rob set up.** His magic link is in the DB (`cli health` doesn't print
    tokens; `cli adduser rob Rob` reissues one, or read it from the `users` table).
    He must open it in **Chrome directly**, not from a messaging app's webview.
    Then install, then enable notifications, then fire a test alert **at his phone

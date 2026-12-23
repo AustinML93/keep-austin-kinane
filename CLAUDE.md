@@ -8,6 +8,25 @@ Sibling project to **DawgHaus** (`AustinML93/Dawghaus`) — same self-hosted OMV
 tunnel pattern, same no-build-step PWA. **Read `SPEC.md` first**; it holds the full design
 and the reasoning behind every decision below.
 
+## Current handoff (2026-12-23)
+
+**Landed, pushed and deployed** (189 tests; 9 of them skip without fastapi/pywebpush):
+- `8ddb287`: five false Austin alerts (Shane Torres, whose bio mentions Kinane) and Cap City
+  times read as UTC. The five rows were deleted from the live DB; the pre-delete snapshot is
+  `data/backups/kak-20261223T173823Z.sqlite3` on the box.
+- `71d598c`: each user is told when the other's phone goes dark; pushes now have a 6h TTL.
+
+**Verified live:** sources all ok; the "Rob can't hear me" push reached Mike's phone and
+Mike saw it. **Not verified:** that `ttl=0` caused Mike's silent week (it fits, unproven);
+that a restored subscription clears the banner on a real phone (tested in code only).
+
+**Open:** Rob has no push subscription until Rob re-enables notifications. Mike is asking.
+
+**Next session, pick from:**
+1. `cli health` on the box: is Rob back, and has a `shown` receipt arrived since?
+2. If Mike's phone goes quiet again despite the TTL, look at Android battery/Doze settings.
+3. Re-probe Moontower when the April lineup posts; that parser has never seen one.
+
 ## The one thing that matters
 
 The app's promise is that **silence means nothing is happening**. A parser that breaks and
@@ -350,7 +369,8 @@ Separate fetch errors from render errors. Return error text, never just counts.*
 - The deploy/in-flight-push race described above.
 - **Moontower in-season lineup** — the source is live but has only ever parsed the
   off-season page. Re-probe when the April lineup posts.
-- **Watchdog + off-box backup need one-time setup by Mike**: a healthchecks.io check into
-  `WATCHDOG_URL` in `.env`, and `scripts/pull_backup.sh` on a Mac cron/launchd.
+
+Set up and running (checked 2026-12-23): `WATCHDOG_URL` is set in the container, and the Mac's
+launchd job `com.keepaustinkinane.pull-backup` pulls a daily copy to `~/Backups/keep-austin-kinane/`.
 
 See **Status** and **Next steps** in `SPEC.md`.
