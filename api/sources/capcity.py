@@ -17,10 +17,56 @@ so rather than letting the app imply nobody's playing Cap City this year.
 
 from __future__ import annotations
 
+import html
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from .base import (Event, FetchResult, classify_http_error, http_get,
                    ldjson_events, mentions_kinane)
 
 URL = "https://capcitycomedy.com/"
+VENUE_TZ = ZoneInfo("America/Chicago")
+
+# Other comics' bios name-drop him. These phrasings describe a PAST or
+# elsewhere credit, not who's on stage tonight.
+CREDIT_RE = re.compile(
+    r"\b(his|her|their|the) podcast\b|\bwherever you (get|listen)\b"
+    r"|\b(opened for|toured with)\b", re.I)
+# ...unless the credit IS the show.
+LIVE_RE = re.compile(r"\b(live|taping|recording)\b", re.I)
+
+
+def billed_in(description: str | None) -> bool:
+    """
+    Does the blurb put Kinane on the bill, rather than in someone's bio?
+
+    Every sentence naming him has to look like a credit before we stay quiet.
+    Anything unrecognised still alerts: lineups do list him mid-blurb, and a
+    false alarm is cheaper than a miss.
+    """
+    text = re.sub(r"</?(p|br|div|li|h\d|hr)\b[^>]*>", "\n", description or "", flags=re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    return any(
+        mentions_kinane(s) and (LIVE_RE.search(s) or not CREDIT_RE.search(s))
+        for s in re.split(r"\n+|(?<=[.!?])\s+", text)
+    )
+
+
+def to_local(start: str) -> str:
+    """
+    SeatEngine publishes UTC ("2027-02-06T01:30:00Z" is Friday 7:30pm in
+    Austin). Events are stored as venue-local time.
+    """
+    if len(start) < 16:
+        return start[:10]
+    try:
+        d = datetime.fromisoformat(start)
+    except ValueError:
+        return start[:16]
+    if d.tzinfo:
+        d = d.astimezone(VENUE_TZ)
+    return d.strftime("%Y-%m-%dT%H:%M")
 
 
 class CapCity:
@@ -42,7 +88,10 @@ class CapCity:
                 error_kind=classify_http_error(status, err),
             )
 
-        return self.parse(body)
+        result = self.parse(body)
+        if "bio mention" in (result.note or ""):
+            print(f"capcity: {result.note}", flush=True)
+        return result
 
     def parse(self, body: str) -> FetchResult:
         """Split out from fetch() so tests run against recon/raw fixtures."""
@@ -56,6 +105,7 @@ class CapCity:
             )
 
         events = []
+        skipped = set()
         for node in listed:
             name = node.get("name") or ""
             performer = node.get("performer")
@@ -66,23 +116,27 @@ class CapCity:
                 performer_name = " ".join(
                     p.get("name", "") for p in performer if isinstance(p, dict)
                 )
-            if not mentions_kinane(name, performer_name, node.get("description")):
+            description = node.get("description")
+            if not mentions_kinane(name, performer_name) and not billed_in(description):
+                if mentions_kinane(description):
+                    skipped.add(name)
                 continue
             ev = self._to_event(node)
             if ev:
                 events.append(ev)
 
+        note = f"{len(events)} Kinane of {len(listed)} listed"
+        if skipped:
+            note += f"; bio mention only, no alert: {', '.join(sorted(skipped))}"
         return FetchResult(
-            self.id, ok=True, events=events, total_seen=len(listed),
-            note=f"{len(events)} Kinane of {len(listed)} listed",
+            self.id, ok=True, events=events, total_seen=len(listed), note=note,
         )
 
     def _to_event(self, node: dict) -> Event | None:
         start = node.get("startDate")
         if not start:
             return None
-        # schema.org gives us "2027-11-11T01:30:00Z" — keep the date+time prefix.
-        starts_at = start[:16] if len(start) >= 16 else start[:10]
+        starts_at = to_local(start)
 
         loc = node.get("location") or {}
         venue = loc.get("name") if isinstance(loc, dict) else None

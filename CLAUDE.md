@@ -55,7 +55,7 @@ No build step. Vanilla PWA + **two containers** (nginx + one Python service).
 | Source | Status | Notes |
 |---|---|---|
 | `kylekinane` | ✅ primary | Supabase JSON API. 78 tour entries → **131 events after showtime expansion** (extra `showtimes[]` are extra DATES of a club run, not just late shows — taking only the first hid whole Fri/Sat nights). Per-showtime ticket links; the parent's link can be a dead `ticketlink.com` placeholder (Zanies). |
-| `capcity` | ✅ working | SeatEngine, 277 schema.org Events embedded in HTML. |
+| `capcity` | ✅ working | SeatEngine, 277 schema.org Events embedded in HTML. ⚠️ **Times are UTC**, converted in `to_local()`. ⚠️ Descriptions contain other comics' bios: a "his podcast with Kyle Kinane" credit sent five false tier-1 alerts (Shane Torres, 2026-12-16). `billed_in()` skips credit-style mentions and logs them; anything ambiguous still alerts. |
 | `moontower` | ✅ working | **Seasonal — dormant is correct.** The domain redirects to the Paramount's `austintheatre.org/moontower-comedy/` page; off-season the parser reads the "Here All Year" card grid, so it doubles as a Paramount-Austin watcher. ⚠️ Never verified against a real April lineup page — re-probe before festival season. |
 | `ticketmaster` | ✅ working | Set `TICKETMASTER_API_KEY` (the **Consumer Key**, not the Secret). Only source with a real **on-sale time**. Registers only when the key is present. |
 | Bandsintown | ⛔ 403 | Needs a registered `app_id`. Moot — the official feed is better. |
@@ -81,7 +81,7 @@ python3 -m api.cli vapid                      # push public key (generated once,
 python3 -m api.cli simulate                   # fake a tier-1 Austin show...
 python3 -m api.cli nags --dry-run             # ...and watch the ladder without sending
 python3 -m api.cli unsimulate
-python3 -m unittest discover -s tests -t .   # 169 tests, no network (a few skip without fastapi/pywebpush)
+python3 -m unittest discover -s tests -t .   # 175 tests, no network (a few skip without fastapi/pywebpush)
 python3 recon/probe_sources.py               # re-probe source viability
 ```
 
@@ -327,9 +327,9 @@ Separate fetch errors from render errors. Return error text, never just counts.*
 
 ## Not built yet
 
-- **Rob's delivery is unconfirmed.** He installed and subscribed (2026-08-02), and a test
-  push was accepted by the push service — but no `shown` receipt has come back from his
-  device yet. Until one does, everything we know about push we learned on Mike's phone.
+- **Rob's push subscription expired 2026-12-21** (HTTP 410, row dropped). Delivery to his
+  phone is otherwise proven: `shown` receipts on 2026-12-16, 12-19 and 12-21. He has to open
+  the app and re-enable notifications; nothing in the app tells anyone when this happens.
 - **Bit trim points** — optional start/end offsets on a bit, set where renaming lives, so
   the long middle of the pool (8–20 min) can play just the good part. YouTube embeds take
   `?start=`/`&end=` in seconds, so this is player-side only. Deliberately parked

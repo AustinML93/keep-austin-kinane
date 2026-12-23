@@ -15,8 +15,10 @@ import secrets
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 DB_PATH = Path(os.environ.get("KAK_DB", "data/kak.sqlite3"))
+LOCAL = ZoneInfo("America/Chicago")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -339,7 +341,9 @@ def delete_manual_event(con, event_id: str) -> bool:
 
 
 def upcoming(con, today: str | None = None) -> list[dict]:
-    today = today or datetime.now().date().isoformat()
+    # Austin's today, not the container's: it runs in UTC, where tonight's show
+    # is already "yesterday" by early evening.
+    today = today or datetime.now(LOCAL).date().isoformat()
     rows = con.execute(
         "SELECT * FROM events WHERE substr(starts_at,1,10) >= ? ORDER BY starts_at",
         (today,),

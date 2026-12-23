@@ -18,7 +18,8 @@ from pathlib import Path
 
 from api.nagger import LOCAL
 
-SHOW = datetime(2026, 10, 12, 19, 30, tzinfo=LOCAL)
+# Relative: retries compare against the real clock, so a fixed date expires.
+SHOW = datetime.now(LOCAL) + timedelta(days=60)
 
 
 class TestReconciliation(unittest.TestCase):

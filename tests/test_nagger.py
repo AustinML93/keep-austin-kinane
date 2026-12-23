@@ -5,7 +5,7 @@ The escalation ladder. The nagging is the product, so it gets real tests.
 import os
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from api.nagger import (LOCAL, decision_deadline, due_level, tier1_due_at,
@@ -222,6 +222,22 @@ class TestStopping(unittest.TestCase):
     def test_both_users_are_nagged_independently(self):
         """Rob must never depend on Mike's phone working."""
         self.assertEqual(self.plan_ids(ANNOUNCED), {("mike", 0), ("rob", 0)})
+
+    def test_tonights_show_survives_utc_midnight(self):
+        """
+        7:15pm in Austin is already tomorrow in UTC, and the container runs in
+        UTC. Tonight's show must stay on the list until it's over.
+        """
+        from unittest import mock
+        utc_now = SHOW.replace(hour=19, minute=15).astimezone(timezone.utc)
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return utc_now.astimezone(tz) if tz else utc_now.replace(tzinfo=None)
+
+        with mock.patch.object(self.db, "datetime", Clock):
+            self.assertEqual([e["id"] for e in self.db.upcoming(self.con)], ["e1"])
 
     def test_got_tickets_stops_only_that_user(self):
         self.db.set_state(self.con, "mike", "e1", "got_tickets")

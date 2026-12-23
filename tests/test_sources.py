@@ -174,7 +174,7 @@ class TestCapCity(unittest.TestCase):
         """Synthetic listing — proves the matcher works before he's ever booked."""
         html = """
         <script type="application/ld+json">
-        {"@type":"Event","name":"Kyle Kinane","startDate":"2026-10-12T19:30:00Z",
+        {"@type":"Event","name":"Kyle Kinane","startDate":"2026-10-13T00:30:00Z",
          "url":"https://capcitycomedy.com/shows/12345",
          "location":{"@type":"Place","name":"Cap City Comedy Club"}}
         </script>"""
@@ -194,6 +194,61 @@ class TestCapCity(unittest.TestCase):
          "description":"With Ron Funches, Kyle Kinane, and more"}
         </script>"""
         self.assertEqual(len(CapCity().parse(html).events), 1)
+
+    @staticmethod
+    def listing(**kw):
+        node = {"@type": "Event", "name": "Somebody Else",
+                "startDate": "2027-02-06T01:30:00Z", **kw}
+        return ('<script type="application/ld+json">' + json.dumps(node) + "</script>")
+
+    def test_a_bio_credit_is_not_a_booking(self):
+        """
+        Shane Torres, December 2026. His bio plugs a podcast he does with
+        Kinane, and five of his shows went out as tier-1 Austin alerts that
+        nagged both users daily for a week. Text is from the real listing.
+        """
+        r = CapCity().parse(self.listing(
+            name="The Red Room at Cap City: Shane Torres",
+            description='<p>...and "Are You Garbage" and a slew of others. His podcast, '
+                        '"No Accounting for Taste" with Kyle Kinane is available '
+                        'wherever you get your podcasts.</p>\n<p>Shane actively tours.</p>'))
+        self.assertEqual(r.events, [])
+        self.assertTrue(r.ok)
+        self.assertEqual(r.total_seen, 1)
+        # Skipped, but never silently.
+        self.assertIn("Shane Torres", r.note)
+
+    def test_other_past_credits_are_not_bookings(self):
+        for text in ("She has opened for Kyle Kinane and Maria Bamford.",
+                     "He has toured with Kyle Kinane."):
+            self.assertEqual(CapCity().parse(self.listing(description=text)).events, [], text)
+
+    def test_ambiguous_mentions_still_alert(self):
+        """A false alarm is annoying; a miss is the failure the app exists for."""
+        for text in ("With special guest Kyle Kinane!",
+                     "<p>His podcast is great.</p><p>Also appearing: Kyle Kinane</p>",
+                     "A live taping of his podcast with Kyle Kinane.",
+                     "He has toured with Kyle Kinane. Tonight: Kyle Kinane drops in."):
+            self.assertEqual(len(CapCity().parse(self.listing(description=text)).events), 1, text)
+
+    def test_his_own_show_alerts_whatever_the_bio_says(self):
+        r = CapCity().parse(self.listing(
+            name="Kyle Kinane", description="His podcast with Kyle Kinane is available now."))
+        self.assertEqual(len(r.events), 1)
+
+    def test_utc_start_times_become_austin_time(self):
+        """
+        SeatEngine publishes UTC. Reading it as local put a Friday 7:30pm show
+        on Saturday at 1:30am: wrong night, and a dedupe key that could never
+        match the same show from another source.
+        """
+        for utc, local in (("2027-02-06T01:30:00Z", "2027-02-05T19:30"),       # CST
+                           ("2026-10-13T00:30:00Z", "2026-10-12T19:30"),       # CDT
+                           ("2027-02-05T19:30:00-06:00", "2027-02-05T19:30"),
+                           ("2027-02-05T19:30:00", "2027-02-05T19:30"),        # naive = local
+                           ("2027-02-05", "2027-02-05")):
+            ev = CapCity().parse(self.listing(name="Kyle Kinane", startDate=utc)).events[0]
+            self.assertEqual(ev.starts_at, local)
 
     def test_redesign_reports_parse_failure_not_an_empty_calendar(self):
         """

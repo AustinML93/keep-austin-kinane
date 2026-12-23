@@ -194,7 +194,7 @@ def plan(con, now: datetime | None = None) -> list[NagPlan]:
     if not people:
         return plans
 
-    for ev in db.upcoming(con):
+    for ev in db.upcoming(con, now.astimezone(LOCAL).date().isoformat()):
         if ev["tier"] == 3:
             continue
         # Unconfirmed = every healthy source stopped listing it (see

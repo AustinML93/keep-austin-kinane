@@ -88,10 +88,12 @@ class TestManualEvents(unittest.TestCase):
 
     def test_it_nags_like_any_other_show(self):
         """A hand-typed show is a real show. It gets the full ladder."""
-        from datetime import datetime
+        from datetime import datetime, timedelta
 
         from api.nagger import LOCAL, plan
-        eid, _ = self.add()
+        # Relative, because first_seen_at is stamped from the real clock.
+        soon = (datetime.now(LOCAL) + timedelta(days=60)).date().isoformat()
+        eid, _ = self.add(date=soon)
         plans = plan(self.con, datetime.now(LOCAL))
         self.assertIn((("mike"), eid, 0), [(p.user_id, p.event_id, p.level) for p in plans])
 
